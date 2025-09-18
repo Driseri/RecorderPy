@@ -24,4 +24,3 @@ with open(ROOMS_FILE, 'w') as file:
     info = json.loads(info)
     json.dump(info, file, ensure_ascii=False, indent=4)
     file.close()
-

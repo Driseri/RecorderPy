@@ -1,6 +1,6 @@
 import QtQuick 6.0
-import QtQuick.Window 6.0
-import QtQuick.Controls 6.0
+import QtQuick.Window 2.12
+import QtQuick.Controls 2.12
 import QtQuick.Layouts 1.12
 
 Component {

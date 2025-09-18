@@ -18,7 +18,10 @@ class Recorder():
         engine = QQmlApplicationEngine()
         # Подгрузка ядра приложения
         connector = Connector()
-        appCore = AppCore(connector, engine)
+        # Создаем фиктивную очередь для совместимости
+        from queue import Queue
+        q = Queue()
+        appCore = AppCore(connector, engine, q)
         videoModel = VideoModel(connector)
         # Подгрузка данных камер с API
         data = appCore.getCameras()
@@ -71,7 +74,7 @@ def start(q):
 
     # Запуск приложения
 
-    qml_file = Path(__file__).resolve().parent / "main.qml"
+    qml_file = Path(__file__).resolve().parent / "src" / "ui" / "main.qml"
 
     # Подсчет свободного места на диске
     # freeSpace = appCore.getFreeSpace()
@@ -90,9 +93,10 @@ def start(q):
 
     engine.load(str(qml_file))
 
-
-
     if not engine.rootObjects():
         sys.exit(-1)
     sys.exit(app.exec_())
-# start()
+
+
+if __name__ == "__main__":
+    recorder = Recorder()

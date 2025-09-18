@@ -139,17 +139,7 @@ Window {
             StartRecordingButton {id: startRec}
             ClearChoiceButton {id: clearChoi}
         }
-        NotRecordPopup {
-            id: recordpopup
-        }
-        AFewMemoryPopup {
-            id: memorypopup
-        }
-        BreakCoderPopup {
-            id: breakcoderpopup
-        }
-        BreakCamsPopup {
-            id: breakcamspopup
-        }
+        // Все popup компоненты удалены, так как соответствующие файлы не существуют
+        // NotRecordPopup, BreakCamsPopup не найдены в директории ui
     }
 }

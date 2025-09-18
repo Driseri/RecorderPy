@@ -3,32 +3,23 @@ import json
 import os
 import sys
 import psutil
-import configparser
 import cv2
 import vlc
-from PySide2.QtCore import QObject, QAbstractListModel, Qt, Slot, Signal, QModelIndex, Property, QThread
-from PySide2.QtGui import *
+from PySide6.QtCore import QObject, QAbstractListModel, Qt, Slot, Signal, QModelIndex, Property, QThread
+from PySide6.QtGui import *
 from numpy import *
 from datetime import datetime
-from TableModel import TableModel
+from ..models.table_model import TableModel
+from ..utils.logger import logger
+from ..utils.config_manager import config_manager
 import time
-import logging
 import subprocess
 from pprint import pprint
-
-config = configparser.ConfigParser()
-config.read("config.ini")
-
-logger = logging.getLogger(__name__)
-logger.setLevel(logging.DEBUG)
-handler = logging.StreamHandler(stream=sys.stdout)
-handler.setFormatter(logging.Formatter(fmt='[%(asctime)s: %(levelname)s] %(message)s'))
-logger.addHandler(handler)
 os.environ['OPENCV_FFMPEG_CAPTURE_OPTIONS'] = 'rtsp_transport;udp'
 
-DISK = config["main"]["disk"]
-ROOMS_FILE = config["main"]["cameras"]
-SAVE_PATH = config["main"]["savePath"]
+DISK = config_manager.get("main", "disk", "C:")
+ROOMS_FILE = config_manager.get("main", "cameras", "config/db-rooms.json")
+SAVE_PATH = config_manager.get("main", "savePath", "recordings/")
 
 
 class FFplayer(QThread):

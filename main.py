@@ -2,15 +2,15 @@ import sys
 import time
 from pathlib import Path
 
-from PySide2.QtCore import QStringListModel
-from PySide2.QtGui import QGuiApplication
-from PySide2.QtQml import QQmlApplicationEngine
-from PySide2 import QtCore
+from PySide6.QtCore import QStringListModel
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6 import QtCore
 
-from AppCore import AppCore
-from AppCore import Connector
-from AppCore import VideoModel
-from AppCore import SettingsModel
+from src.core.app_core import AppCore
+from src.core.app_core import Connector
+from src.core.app_core import VideoModel
+from src.core.app_core import SettingsModel
 
 class Recorder():
     def __init__(self):
@@ -26,7 +26,7 @@ class Recorder():
 
         # Запуск приложения
 
-        qml_file = Path(__file__).resolve().parent / "main.qml"
+        qml_file = Path(__file__).resolve().parent / "src" / "ui" / "main.qml"
 
         # Подсчет свободного места на диске
         # freeSpace = appCore.getFreeSpace()

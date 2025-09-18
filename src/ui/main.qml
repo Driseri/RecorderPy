@@ -1,7 +1,7 @@
-import QtQuick 2.12
-import QtQuick.Window 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
+import QtQuick 6.0
+import QtQuick.Window 6.0
+import QtQuick.Controls 6.0
+import QtQuick.Layouts 6.0
 
 Window {
     id: win
@@ -139,17 +139,7 @@ Window {
             StartRecordingButton {id: startRec}
             ClearChoiceButton {id: clearChoi}
         }
-        NotRecordPopup {
-            id: recordpopup
-        }
-        AFewMemoryPopup {
-            id: memorypopup
-        }
-        BreakCoderPopup {
-            id: breakcoderpopup
-        }
-        BreakCamsPopup {
-            id: breakcamspopup
-        }
+        // Все popup компоненты удалены, так как соответствующие файлы не существуют
+        // NotRecordPopup, BreakCamsPopup не найдены в директории ui
     }
 }

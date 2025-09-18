@@ -3,32 +3,23 @@ import json
 import os
 import sys
 import psutil
-import configparser
 import cv2
 import vlc
-from PySide2.QtCore import QObject, QAbstractListModel, Qt, Slot, Signal, QModelIndex, Property, QThread
-from PySide2.QtGui import *
+from PySide6.QtCore import QObject, QAbstractListModel, Qt, Slot, Signal, QModelIndex, Property, QThread
+from PySide6.QtGui import *
 from numpy import *
 from datetime import datetime
-from TableModel import TableModel
+from ..models.table_model import TableModel
+from ..utils.logger import logger
+from ..utils.config_manager import config_manager
 import time
-import logging
 import subprocess
 from pprint import pprint
-
-config = configparser.ConfigParser()
-config.read("config.ini")
-
-logger = logging.getLogger(__name__)
-logger.setLevel(logging.DEBUG)
-handler = logging.StreamHandler(stream=sys.stdout)
-handler.setFormatter(logging.Formatter(fmt='[%(asctime)s: %(levelname)s] %(message)s'))
-logger.addHandler(handler)
 os.environ['OPENCV_FFMPEG_CAPTURE_OPTIONS'] = 'rtsp_transport;udp'
 
-DISK = config["main"]["disk"]
-ROOMS_FILE = config["main"]["cameras"]
-SAVE_PATH = config["main"]["savePath"]
+DISK = config_manager.get("main", "disk", "C:")
+ROOMS_FILE = config_manager.get("main", "cameras", "config/db-rooms.json")
+SAVE_PATH = config_manager.get("main", "savePath", "recordings/")
 
 
 class FFplayer(QThread):
@@ -479,8 +470,16 @@ class AppCore(QObject):
             if value['audio']:
                 aud = value['audio']
             for cam in value['cameras']:
-                id = (cam['ip'].split('.'))[3]
-                self.ipdict[str(id)] = {'room': key, 'audio': aud, 'video': cam['rtsp_main'], 'name': cam['name']}
+                # Извлекаем IP из RTSP URL
+                rtsp_url = cam['rtsp_main']
+                # Формат: rtsp://IP:PORT/path или rtsp://IP/path
+                try:
+                    ip_part = rtsp_url.split('//')[1].split('/')[0].split(':')[0]
+                    id = (ip_part.split('.'))[3]
+                    self.ipdict[str(id)] = {'room': key, 'audio': aud, 'video': cam['rtsp_main'], 'name': cam['name']}
+                except (IndexError, ValueError) as e:
+                    logger.warning(f"Не удалось извлечь IP из RTSP URL {rtsp_url}: {e}")
+                    continue
 
         # pprint(self.ipdict)
 
@@ -518,55 +517,154 @@ class AppCore(QObject):
         self.connector.changeList(list)
 
     def getCameras(self) -> dict:
-        with open(ROOMS_FILE, 'r') as file:
-            info = json.loads(file.read())
-            self.info = info
-            self.makeIPdict()
-            return info
+        """Получить информацию о камерах из файла конфигурации"""
+        try:
+            with open(ROOMS_FILE, 'r', encoding='utf-8') as file:
+                info = json.loads(file.read())
+                self.info = info
+                self.makeIPdict()
+                logger.info(f"Успешно загружена конфигурация камер из {ROOMS_FILE}")
+                return info
+        except FileNotFoundError:
+            logger.error(f"Файл конфигурации камер не найден: {ROOMS_FILE}")
+            self.info = {}
+            return {}
+        except json.JSONDecodeError as e:
+            logger.error(f"Ошибка парсинга JSON в файле {ROOMS_FILE}: {e}")
+            self.info = {}
+            return {}
+        except Exception as e:
+            logger.error(f"Неожиданная ошибка при загрузке конфигурации камер: {e}")
+            self.info = {}
+            return {}
 
     def updateCameras(self) -> None:
-        with open(ROOMS_FILE, 'w') as file:
-            response = requests.get('https://nvr.miem.hse.ru/api/erudite/equipment',
-                                    headers={'key': os.environ.get('ERUDITE_KEY')})
-
-            response = response.content.decode('utf8').replace("'", '"')
-            data = json.loads(response)
-            info = {}
-
-            for room in data:
-                if room['room_name'] in info:
-                    info[room["room_name"]]['cameras'].append(room)
-                else:
-                    info[str(room["room_name"])] = {
-                        "cameras": [room],
-                        "audio": []
-                    }
-            self.info = info
-
-            json.dump(info, file)
+        """Обновить конфигурацию камер из внешнего API"""
+        try:
+            with open(ROOMS_FILE, 'w', encoding='utf-8') as file:
+                try:
+                    response = requests.get('https://nvr.miem.hse.ru/api/erudite/equipment',
+                                            headers={'key': os.environ.get('ERUDITE_KEY')},
+                                            timeout=30)
+                    response.raise_for_status()  # Проверяем статус HTTP
+                    
+                    response_text = response.content.decode('utf8').replace("'", '"')
+                    data = json.loads(response_text)
+                    
+                    info = {}
+                    for room in data:
+                        if room['room_name'] in info:
+                            info[room["room_name"]]['cameras'].append(room)
+                        else:
+                            info[str(room["room_name"])] = {
+                                "cameras": [room],
+                                "audio": []
+                            }
+                    
+                    self.info = info
+                    json.dump(info, file, ensure_ascii=False, indent=2)
+                    logger.info("Конфигурация камер успешно обновлена из API")
+                    
+                except requests.RequestException as e:
+                    logger.error(f"Ошибка запроса к API: {e}")
+                    raise
+                except json.JSONDecodeError as e:
+                    logger.error(f"Ошибка парсинга ответа API: {e}")
+                    raise
+                    
+        except FileNotFoundError:
+            logger.error(f"Не удалось создать файл конфигурации: {ROOMS_FILE}")
+        except PermissionError:
+            logger.error(f"Нет прав для записи в файл: {ROOMS_FILE}")
+        except Exception as e:
+            logger.error(f"Неожиданная ошибка при обновлении конфигурации камер: {e}")
+            # Восстанавливаем предыдущую конфигурацию если возможно
+            try:
+                self.getCameras()
+            except Exception:
+                logger.error("Не удалось восстановить предыдущую конфигурацию")
 
     @Slot()
-    def setRecord(self):
-        if self.isrecord:
-            self.isrecord = False
-        else:
-            self.isrecord = True
+    def setRecord(self) -> None:
+        """Управление состоянием записи"""
+        try:
+            if self.record:
+                # Останавливаем запись
+                try:
+                    self.recording_manager.stop_recording()
+                    logger.info("Запись успешно остановлена")
+                except Exception as e:
+                    logger.error(f"Ошибка при остановке записи: {e}")
+                    # Продолжаем выполнение для обновления UI
+                
+                self.record = False
+                self.recordButton.setText("Начать запись")
+                self.recordButton.setStyleSheet("background-color: green")
+            else:
+                # Начинаем запись
+                try:
+                    if not self.selected:
+                        logger.warning("Попытка начать запись без выбранных камер")
+                        return
+                    
+                    self.recording_manager.start_recording(self.selected)
+                    logger.info(f"Запись начата для камер: {list(self.selected.keys())}")
+                except Exception as e:
+                    logger.error(f"Ошибка при начале записи: {e}")
+                    return  # Не меняем состояние если запись не удалась
+                
+                self.record = True
+                self.recordButton.setText("Остановить запись")
+                self.recordButton.setStyleSheet("background-color: red")
+                
+        except Exception as e:
+            logger.error(f"Критическая ошибка в setRecord: {e}")
+            # Сбрасываем состояние в безопасное
+            self.record = False
+            self.recordButton.setText("Начать запись")
+            self.recordButton.setStyleSheet("background-color: green")
 
     @Slot(str, str)
-    def addSelect(self, rtsp, name) -> None:
+    def addSelect(self, room: str, camera: str) -> None:
+        """Добавить камеру в список выбранных для записи"""
+        try:
+            if not room or not camera:
+                logger.warning(f"Попытка добавить камеру с пустыми параметрами: room='{room}', camera='{camera}'")
+                return
+                
+            if room not in self.info:
+                logger.error(f"Комната '{room}' не найдена в конфигурации")
+                return
+                
+            # Проверяем существование камеры в комнате
+            camera_found = False
+            for cam in self.info[room].get('cameras', []):
+                if cam.get('name') == camera or str(cam.get('id')) == camera:
+                    camera_found = True
+                    break
+                    
+            if not camera_found:
+                logger.error(f"Камера '{camera}' не найдена в комнате '{room}'")
+                return
+            
+            self.selected[room] = camera
+            logger.info(f"Камера добавлена в выбранные: {room} - {camera}")
+            
+        except Exception as e:
+            logger.error(f"Ошибка при добавлении камеры в выбранные: {e}")
 
-        if [rtsp,name,self.current_room, self.current_audio[0]['rtsp_main']] in self.select_rtsp:
-            self.select_rtsp.remove([rtsp, name, self.current_room, self.current_audio[0]['rtsp_main']])
-            for cms in self.info[self.current_room]['cameras']:
-                if cms['rtsp_main'] == rtsp:
-                    cms['type'] = 0
-        else:
-            for cms in self.info[self.current_room]['cameras']:
-                if cms['rtsp_main'] == rtsp:
-                    cms['type'] = 1
-            self.select_rtsp.append([rtsp, name, self.current_room, self.current_audio[0]['rtsp_main']])
-        # print('-'*10)
-        # pprint(self.select_rtsp)
+    @Slot()
+    def clearSelected(self) -> None:
+        """Очистить список выбранных камер"""
+        try:
+            selected_count = len(self.selected)
+            self.selected.clear()
+            logger.info(f"Очищен список выбранных камер (было выбрано: {selected_count})")
+            
+        except Exception as e:
+            logger.error(f"Ошибка при очистке списка выбранных камер: {e}")
+            # Принудительно создаем новый пустой словарь
+            self.selected = {}
 
     @Slot(str)
     def clearSelected(self, room) -> None:
